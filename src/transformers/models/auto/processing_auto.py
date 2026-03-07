@@ -156,6 +156,7 @@ else:
             ("qwen3_5_moe", "Qwen3VLProcessor"),
             ("qwen3_omni_moe", "Qwen3OmniMoeProcessor"),
             ("qwen3_vl", "Qwen3VLProcessor"),
+            ("qwen3_tts", "Qwen3TTSProcessor"),
             ("qwen3_vl_moe", "Qwen3VLProcessor"),
             ("sam", "SamProcessor"),
             ("sam2", "Sam2Processor"),
