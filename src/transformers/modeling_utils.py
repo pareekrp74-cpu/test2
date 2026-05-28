@@ -4656,7 +4656,11 @@ class PreTrainedModel(nn.Module, EmbeddingAccessMixin, ModuleUtilsMixin, PushToH
             self.apply(attach_hidden_kernels)
 
             mode = Mode.INFERENCE if not self.training else Mode.TRAINING if mode is None else mode
-            kernelize(self, device=Device(type=self.device.type), mode=mode)
+            # Let the kernels library auto-detect the device. `self.device.type` would be
+            # `"cuda"` on ROCm (HIP impersonates the CUDA API), which would mis-route to
+            # the "cuda" mapping entries; the kernels library refines this internally via
+            # `torch.version.hip` and picks `"rocm"` when appropriate.
+            kernelize(self, mode=mode)
             self._use_kernels = True
 
         finally:
