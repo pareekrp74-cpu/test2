@@ -4632,7 +4632,7 @@ class PreTrainedModel(nn.Module, EmbeddingAccessMixin, ModuleUtilsMixin, PushToH
             raise ValueError(
                 "Kernels are not available. To use kernels, please install kernels using `pip install -U kernels`"
             )
-        from kernels import Device, Mode, kernelize
+        from kernels import Mode, kernelize
 
         def attach_hidden_kernels(module):
             for name, fn in getattr(module, "_hidden_kernels", {}).items():
