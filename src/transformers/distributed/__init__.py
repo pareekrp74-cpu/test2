@@ -24,7 +24,8 @@ _import_structure = {
     "tensor_parallel": [
         "ALL_PARALLEL_STYLES",
         "apply_tensor_parallel",
-        "verify_tp_plan",
+        "resolve_parallel_plan",
+        "verify_tp_sp_ep_plan",
     ],
     "utils": [],
 }
@@ -38,7 +39,8 @@ if TYPE_CHECKING:
     from .tensor_parallel import (
         ALL_PARALLEL_STYLES,
         apply_tensor_parallel,
-        verify_tp_plan,
+        resolve_parallel_plan,
+        verify_tp_sp_ep_plan,
     )
 
 else:

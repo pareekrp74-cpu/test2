@@ -75,6 +75,11 @@ class Qwen3VLMoeTextConfig(PreTrainedConfig):
         "layers.*.self_attn.q_norm": "activation_seq_dim_2",
         "layers.*.self_attn.k_norm": "activation_seq_dim_2",
         "layers.*.post_attention_layernorm": "activation",
+        "layers.*.mlp": "module_allgather_split",
+        "layers.*.mlp.experts": "moe_experts_allreduce",
+        "layers.*.mlp.gate_proj": "colwise",
+        "layers.*.mlp.up_proj": "colwise",
+        "layers.*.mlp.down_proj": "rowwise_reduce_scatter",
         "norm": "activation",
     }
     base_model_ep_plan = {
