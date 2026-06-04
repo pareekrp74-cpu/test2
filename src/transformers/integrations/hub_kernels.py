@@ -29,6 +29,7 @@ logger = logging.get_logger(__name__)
 
 try:
     from kernels import (
+        CUDAProperties,
         Device,
         LayerRepository,
         Mode,
@@ -96,6 +97,32 @@ try:
                 repo_id="kernels-community/moe",
                 layer_name="Llama4TextMoe",
             )
+        },
+        # GB10 / DGX Spark (SM121): the fla / causal_conv1d fast paths have no
+        # SM121 build, so Qwen3.6 falls back to the slow pure-torch Gated
+        # DeltaNet. The Atlas kernel fills that gap; gated on compute capability
+        # 12.1 so it only activates on GB10 and other GPUs keep the default path.
+        # Qwen3.6-27B (dense, Qwen3_5ForConditionalGeneration):
+        "Qwen3_5GatedDeltaNet": {
+            Device(
+                type="cuda",
+                properties=CUDAProperties(min_capability=121, max_capability=121),
+            ): LayerRepository(
+                repo_id="Atlas-Inference/gdn",
+                layer_name="Qwen3_5GatedDeltaNet",
+                revision="v0",
+            ),
+        },
+        # Qwen3.6-35B-A3B (MoE, Qwen3_5MoeForConditionalGeneration):
+        "Qwen3_5MoeGatedDeltaNet": {
+            Device(
+                type="cuda",
+                properties=CUDAProperties(min_capability=121, max_capability=121),
+            ): LayerRepository(
+                repo_id="Atlas-Inference/gdn",
+                layer_name="Qwen3_5MoeGatedDeltaNet",
+                revision="v0",
+            ),
         },
         "RMSNorm": {
             "cuda": {
