@@ -61,9 +61,6 @@ def is_flash_attn_available():
 
 
 # Mapping from flash attention implementations to their kernel fallback repositories.
-# On AMD/ROCm, `flash_attention_3` resolves to the AITER Triton kernel, which exposes the
-# same `flash_attn_func` / `flash_attn_varlen_func` / `flash_attn_with_kvcache` surface as
-# the CUDA-only `vllm-flash-attn3` build.
 FLASH_ATTN_KERNEL_FALLBACK = {
     "flash_attention_2": "kernels-community/flash-attn2",
     "flash_attention_3": (
