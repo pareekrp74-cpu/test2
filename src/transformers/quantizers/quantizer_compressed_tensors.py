@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-
+from ..core_model_loading import ConversionOps, WeightConverter
 from ..utils import is_compressed_tensors_available, is_torch_available, logging
 from ..utils.quantization_config import CompressedTensorsConfig
 from .base import HfQuantizer
@@ -101,3 +101,133 @@ class CompressedTensorsHfQuantizer(HfQuantizer):
     def is_serializable(self) -> bool:
         """Models quantized using compressed tensors can be saved to disk"""
         return True
+
+    def get_weight_conversions(self):
+        # FIXME: can't always just add conversions blindly! Should check that loaded scheme's `target`
+        # matches param names/classes (i.e. `is_moe_proj_in_config_scheme`) and that model already has simple
+        # MoE conversion in the mapping (i.e. `has_moe_conversion(self)`). Then we remove simple MoE and replace it
+        # with `DecompressExperts` below
+
+        # Only models that have already been quantized can be loaded atm, so we can
+        # assume that if `hasattr(self, hf_quantizer)` and `has_moe_conversion(self)` and `is_moe_proj_in_config_scheme`
+        # then it needs special dequantization for MoE projections
+        # NOTE: MoE conversion should happen AFTER decompression! Already hardcoded in convesion
+
+        dequant_conversions = [
+            WeightConverter(
+                source_patterns=[
+                    r".weight_packed$",
+                    r".weight_scale$",
+                    r".weight_shape$",
+                ],
+                target_patterns=r"weight",
+                operations=[DecompressExperts(self)],
+            ),
+        ]
+        return dequant_conversions
+
+    def update_weight_conversions(self, weight_conversions):
+        updated: list = []
+        for conv in weight_conversions:
+            # Only WeightConverter for experts have ``.operations`` to extend with the dequant op
+            if not isinstance(conv, WeightConverter) or any("experts" not in p for p in conv.source_patterns):
+                updated.append(conv)
+                continue
+            weight_sources = [p for p in conv.source_patterns if p.endswith(".weight")]
+            if weight_sources:
+                packed_weight = [p + "_packed$" for p in weight_sources]
+                scale_sources = [p[: -len(".weight")] + ".weight_scale$" for p in weight_sources]
+                shape_sources = [p[: -len(".weight")] + ".weight_shape$" for p in weight_sources]
+                other = [p for p in conv.source_patterns if not p.endswith(".weight")]
+                new_sources = packed_weight + scale_sources + shape_sources + other
+                new_ops = [DecompressExperts(self)] + list(conv.operations)
+                conv = WeightConverter(
+                    source_patterns=new_sources,
+                    target_patterns=conv._original_target_patterns,
+                    operations=new_ops,
+                )
+            updated.append(conv)
+        updated.extend(self.get_weight_conversions())
+        return updated
+
+
+class DecompressExperts(ConversionOps):
+    """
+    Dequantize MoE layers when they are in new layout, because they aren't `nn.Module` anymore!
+
+    Takes packed weights and scales from the loaded state dict, creates a dummy Module
+    to take advantage of higher-lvl API `decompress_module` and dequantizes all weights.
+
+    Requires MoE conversion to be defined on conversion mapping, so that decompressed weights
+    are stacked/merged for all experts.
+    """
+
+    def __init__(self, hf_quantizer):
+        self.hf_quantizer = hf_quantizer
+
+    def convert(
+        self,
+        input_dict: dict[str, torch.Tensor],
+        source_patterns: list[str],
+        target_patterns: list[str],
+        full_layer_name: str | None = None,
+        **kwargs,
+    ) -> dict[str, torch.Tensor]:
+        from compressed_tensors.compressors import BaseCompressor
+        from compressed_tensors.compressors.format import infer_module_format
+        from torch import nn
+
+        ct_quantization_config = self.hf_quantizer.compressor.quantization_config
+
+        quantization_scheme = list(ct_quantization_config.config_groups.values())[0]
+        format = quantization_scheme.format or infer_module_format(nn.Linear, quantization_scheme)
+        compressor = BaseCompressor.get_value_from_registry(format)
+
+        class DummyModule(nn.Module):
+            def __init__(self, weight, scale, shape):
+                super().__init__()
+                self.weight_packed = nn.Parameter(weight, requires_grad=False)
+                self.weight_scale = nn.Parameter(scale, requires_grad=False)
+                self.weight_shape = nn.Parameter(shape, requires_grad=False)
+
+        # Per-expert compressed projections of size (input-dim; output-dim)
+        processed_out = {}
+        for key, value in input_dict.items():
+            if "weight_packed" not in key:
+                continue
+            quantized = value
+            scales = input_dict[key.replace("weight_packed", "weight_scale")]
+            shapes = input_dict[key.replace("weight_packed", "weight_shape")]
+
+            # Create a dummy module to not rely on low-lvl API and iter over each expert
+            decompessed_tensors = []
+            for quant, scale, shape in zip(quantized, scales, shapes):
+                module = DummyModule(quant, scale, shape)
+
+                module.quantization_scheme = quantization_scheme
+                compressor.decompress_module(module)
+                decompessed_tensors.append(module.weight)
+
+            del quantized, scales, shapes, module
+            processed_out[key] = decompessed_tensors
+
+        return processed_out
+
+    def group_input_dict(self, input_dict: dict) -> dict:
+        weight_grouped = {}
+        for key in input_dict:
+            if "weight_packed" in key:
+                layername = key.replace(".weight_packed", "")
+                weight_grouped.setdefault(layername, {})["weight_packed"] = input_dict[key]
+            elif "weight_scale" in key:
+                layername = key.replace(".weight_scale", "")
+                weight_grouped.setdefault(layername, {})["weight_scale"] = input_dict[key]
+            elif "weight_shape" in key:
+                layername = key.replace(".weight_shape", "")
+                weight_grouped.setdefault(layername, {})["weight_shape"] = input_dict[key]
+
+        return weight_grouped
+
+    @property
+    def reverse_op(self) -> "ConversionOps":
+        return None  # FIXME

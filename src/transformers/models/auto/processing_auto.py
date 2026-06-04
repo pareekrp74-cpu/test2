@@ -107,6 +107,7 @@ else:
             ("instructblipvideo", "InstructBlipVideoProcessor"),
             ("internvl", "InternVLProcessor"),
             ("janus", "JanusProcessor"),
+            ("kimi_k25", "Kimi_K25Processor"),
             ("kosmos-2", "Kosmos2Processor"),
             ("kosmos-2.5", "Kosmos2_5Processor"),
             ("kyutai_speech_to_text", "KyutaiSpeechToTextProcessor"),

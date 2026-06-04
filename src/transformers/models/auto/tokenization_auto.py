@@ -366,6 +366,7 @@ MODELS_WITH_INCORRECT_HUB_TOKENIZER_CLASS: set[str] = {
     "internvl_chat",
     "jamba",
     "janus",
+    "kimi_k25",
     "llava",
     "llava_next",
     "minicpmv",
@@ -772,6 +773,7 @@ class AutoTokenizer:
                 ).__module__.startswith("transformers.")
             )
         )
+
         # V5: Skip remote tokenizer for custom models with incorrect hub tokenizer class
         if has_remote_code and config_model_type in MODELS_WITH_INCORRECT_HUB_TOKENIZER_CLASS:
             has_remote_code = False
