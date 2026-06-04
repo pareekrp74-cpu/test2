@@ -102,7 +102,9 @@ try:
         # SM121 build, so Qwen3.6 falls back to the slow pure-torch Gated
         # DeltaNet. The Atlas kernel fills that gap; gated on compute capability
         # 12.1 so it only activates on GB10 and other GPUs keep the default path.
-        # Qwen3.6-27B (dense, Qwen3_5ForConditionalGeneration):
+        # Shared by the dense (Qwen3_5ForConditionalGeneration) and MoE
+        # (Qwen3_5MoeForConditionalGeneration) variants: both register their
+        # GatedDeltaNet under this name since the GDN x conv1d core is identical.
         "Qwen3_5GatedDeltaNet": {
             Device(
                 type="cuda",
@@ -110,17 +112,6 @@ try:
             ): LayerRepository(
                 repo_id="Atlas-Inference/gdn",
                 layer_name="Qwen3_5GatedDeltaNet",
-                revision="v0",
-            ),
-        },
-        # Qwen3.6-35B-A3B (MoE, Qwen3_5MoeForConditionalGeneration):
-        "Qwen3_5MoeGatedDeltaNet": {
-            Device(
-                type="cuda",
-                properties=CUDAProperties(min_capability=121, max_capability=121),
-            ): LayerRepository(
-                repo_id="Atlas-Inference/gdn",
-                layer_name="Qwen3_5MoeGatedDeltaNet",
                 revision="v0",
             ),
         },
