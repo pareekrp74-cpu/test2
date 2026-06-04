@@ -168,6 +168,7 @@ MODEL_MAPPING_NAMES = OrderedDict(
         ("fnet", "FNetModel"),
         ("focalnet", "FocalNetModel"),
         ("fsmt", "FSMTModel"),
+        ("fun_asr_nano_encoder", "FunAsrNanoEncoder"),
         ("funnel", ("FunnelModel", "FunnelBaseModel")),
         ("fuyu", "FuyuModel"),
         ("gemma", "GemmaModel"),
@@ -1263,6 +1264,7 @@ MODEL_FOR_SPEECH_SEQ_2_SEQ_MAPPING_NAMES = OrderedDict(
     [
         ("cohere_asr", "CohereAsrForConditionalGeneration"),
         ("dia", "DiaForConditionalGeneration"),
+        ("fun_asr_nano", "FunAsrNanoForConditionalGeneration"),
         ("granite_speech", "GraniteSpeechForConditionalGeneration"),
         ("granite_speech_plus", "GraniteSpeechPlusForConditionalGeneration"),
         ("kyutai_speech_to_text", "KyutaiSpeechToTextForConditionalGeneration"),

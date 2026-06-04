@@ -45,6 +45,7 @@ FEATURE_EXTRACTOR_MAPPING_NAMES = OrderedDict(
         ("data2vec-audio", "Wav2Vec2FeatureExtractor"),
         ("dia", "DiaFeatureExtractor"),
         ("encodec", "EncodecFeatureExtractor"),
+        ("fun_asr_nano", "FunAsrNanoFeatureExtractor"),
         ("gemma3n", "Gemma3nAudioFeatureExtractor"),
         ("gemma4", "Gemma4AudioFeatureExtractor"),
         ("gemma4_unified", "Gemma4UnifiedAudioFeatureExtractor"),

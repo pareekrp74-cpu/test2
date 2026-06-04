@@ -80,6 +80,7 @@ else:
             ("exaone4_5", "Exaone4_5_Processor"),
             ("flava", "FlavaProcessor"),
             ("florence2", "Florence2Processor"),
+            ("fun_asr_nano", "FunAsrNanoProcessor"),
             ("fuyu", "FuyuProcessor"),
             ("gemma3", "Gemma3Processor"),
             ("gemma3n", "Gemma3nProcessor"),
