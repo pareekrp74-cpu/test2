@@ -98,13 +98,8 @@ try:
                 layer_name="Llama4TextMoe",
             )
         },
-        # GB10 / DGX Spark (SM121): the fla / causal_conv1d fast paths have no
-        # SM121 build, so Qwen3.6 falls back to the slow pure-torch Gated
-        # DeltaNet. The Atlas kernel fills that gap; gated on compute capability
-        # 12.1 so it only activates on GB10 and other GPUs keep the default path.
-        # Shared by the dense (Qwen3_5ForConditionalGeneration) and MoE
-        # (Qwen3_5MoeForConditionalGeneration) variants: both register their
-        # GatedDeltaNet under this name since the GDN x conv1d core is identical.
+        # SM121 GDN fast path (no fla/causal_conv1d build there); shared by the
+        # dense and MoE variants. Gated on capability 12.1 so other GPUs are untouched.
         "Qwen3_5GatedDeltaNet": {
             Device(
                 type="cuda",
@@ -113,6 +108,8 @@ try:
                 repo_id="Atlas-Inference/gdn",
                 layer_name="Qwen3_5GatedDeltaNet",
                 revision="v0",
+                # TODO: drop once Atlas-Inference is an allow-listed publisher
+                trust_remote_code=True,
             ),
         },
         "RMSNorm": {

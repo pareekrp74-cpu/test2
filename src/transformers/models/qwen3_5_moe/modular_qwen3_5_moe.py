@@ -156,9 +156,7 @@ class Qwen3_5MoeTextRotaryEmbedding(Qwen3_5TextRotaryEmbedding):
     pass
 
 
-# Reuses the dense Qwen3_5GatedDeltaNet Hub kernel: the gated-delta-rule x conv1d
-# core is identical for the dense and MoE variants (MoE only changes the MLP), so we
-# register under the same kernel name instead of a separate Qwen3_5Moe one.
+# Same GDN core as the dense variant, so it reuses the dense Hub kernel name.
 @use_kernel_forward_from_hub("Qwen3_5GatedDeltaNet")
 class Qwen3_5MoeGatedDeltaNet(Qwen3_5GatedDeltaNet):
     pass
