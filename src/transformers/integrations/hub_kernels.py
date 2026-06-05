@@ -29,6 +29,7 @@ logger = logging.get_logger(__name__)
 
 try:
     from kernels import (
+        CUDAProperties,
         Device,
         LayerRepository,
         Mode,
@@ -96,6 +97,20 @@ try:
                 repo_id="kernels-community/moe",
                 layer_name="Llama4TextMoe",
             )
+        },
+        # SM121 GDN fast path (no fla/causal_conv1d build there); shared by the
+        # dense and MoE variants. Gated on capability 12.1 so other GPUs are untouched.
+        "Qwen3_5GatedDeltaNet": {
+            Device(
+                type="cuda",
+                properties=CUDAProperties(min_capability=121, max_capability=121),
+            ): LayerRepository(
+                repo_id="Atlas-Inference/gdn",
+                layer_name="Qwen3_5GatedDeltaNet",
+                revision="v0",
+                # TODO: drop once Atlas-Inference is an allow-listed publisher
+                trust_remote_code=True,
+            ),
         },
         "RMSNorm": {
             "cuda": {
