@@ -62,13 +62,12 @@ class DeepGEMM:
     transform_weights_for_mega_moe: Callable
     get_symm_buffer_for_mega_moe: Callable
     fp8_fp4_mega_moe: Callable
-    # M/K-dimension alignment for TMA-based contiguous grouped GEMM. Sourced from
-    # `get_mk_alignment_for_contiguous_layout()` at load time. The kernel exposes a
-    # `set_mk_alignment_for_contiguous_layout` setter, but we don't call it: the
-    # build-time default (128) was empirically the best across MoE workloads
-    # (bench showed kernel-recommended 240 is slower and 256 doesn't even compile).
-    # Same stance as vLLM, which caches and never sets it.
-    m_alignment: int
+    # M/K-dimension alignment for TMA-based contiguous grouped GEMM. The kernel
+    # exposes a `set_mk_alignment_for_contiguous_layout` setter but we don't call
+    # it: 128 was empirically the best across MoE workloads (bench showed the
+    # kernel-recommended 240 is slower and 256 doesn't compile). Same stance as
+    # vLLM, which caches and never sets it.
+    m_alignment: int = 128
 
 
 @functools.cache
@@ -118,7 +117,6 @@ def _load_deepgemm_kernel(requires_sm100: bool = False) -> DeepGEMM:
     transform_sf_into_required_layout = getattr(kernel, "transform_sf_into_required_layout", None)
     transform_weights_for_mega_moe = getattr(kernel, "transform_weights_for_mega_moe", None)
     get_symm_buffer_for_mega_moe = getattr(kernel, "get_symm_buffer_for_mega_moe", None)
-    get_mk_alignment = getattr(kernel, "get_mk_alignment_for_contiguous_layout", None)
     fp8_fp4_mega_moe = getattr(kernel, "fp8_fp4_mega_moe", None)
 
     missing = [
@@ -133,7 +131,6 @@ def _load_deepgemm_kernel(requires_sm100: bool = False) -> DeepGEMM:
             ("transform_sf_into_required_layout", transform_sf_into_required_layout),
             ("transform_weights_for_mega_moe", transform_weights_for_mega_moe),
             ("get_symm_buffer_for_mega_moe", get_symm_buffer_for_mega_moe),
-            ("get_mk_alignment_for_contiguous_layout", get_mk_alignment),
             ("fp8_fp4_mega_moe", fp8_fp4_mega_moe),
         ]
         if attr is None
@@ -142,6 +139,33 @@ def _load_deepgemm_kernel(requires_sm100: bool = False) -> DeepGEMM:
         raise ImportError(
             f"DeepGEMM kernel is missing required symbols: {', '.join(missing)}. Update with `pip install -U kernels`."
         )
+
+    # FIXME(dirty patch): drop the GPU-syncing assert inside `pack_ue8m0_to_int`.
+    # Upstream `kernels-community/deep-gemm` ships:
+    #
+    #     def pack_ue8m0_to_int(x):
+    #         assert x.dtype == torch.float and x.size(-1) % 4 == 0       # CPU-side, OK
+    #         assert (x.view(torch.int) & ((1 << 23) - 1) == 0).all()     # GPU.all() + bool() → SYNC
+    #         return (x.view(torch.int) >> 23).to(torch.uint8).view(torch.int)
+    #
+    # The second assert forces a GPU→CPU readback per call — kills cudagraph capture
+    # and creates an unbacked symbol that breaks `torch.compile(fullgraph=True)`'s
+    # fake-tensor pass. The check is debug-only (validates UE8M0 mantissas are zero,
+    # which `ceil_to_ue8m0` upstream of it already guarantees). Drop it locally until
+    # the upstream patch lands. Module-level rebind so callers inside
+    # `deep_gemm.utils.math` (e.g. `per_token_cast_to_fp8`) pick it up via globals.
+    math_mod = getattr(getattr(kernel, "utils", None), "math", None)
+    if math_mod is not None and hasattr(math_mod, "pack_ue8m0_to_int"):
+
+        def _pack_ue8m0_to_int_no_sync(x: torch.Tensor) -> torch.Tensor:
+            # CPU-side checks kept (dtype + shape int compare — no GPU sync, no
+            # data-dependent guards). Only the second upstream assert is dropped:
+            # `(x.view(int) & 0x7FFFFF == 0).all()` forces a GPU→CPU readback.
+            assert x.dtype == torch.float and x.size(-1) % 4 == 0
+            return (x.view(torch.int) >> 23).to(torch.uint8).view(torch.int)
+
+        math_mod.pack_ue8m0_to_int = _pack_ue8m0_to_int_no_sync
+
     return DeepGEMM(
         fp8_fp4_matmul=fp8_fp4_matmul,
         grouped_fp8_fp4_matmul_nt=grouped_fp8_fp4_matmul_nt,
@@ -153,7 +177,6 @@ def _load_deepgemm_kernel(requires_sm100: bool = False) -> DeepGEMM:
         transform_weights_for_mega_moe=transform_weights_for_mega_moe,
         get_symm_buffer_for_mega_moe=get_symm_buffer_for_mega_moe,
         fp8_fp4_mega_moe=fp8_fp4_mega_moe,
-        m_alignment=int(get_mk_alignment()),
     )
 
 
@@ -242,8 +265,7 @@ def _coerce_sf_for_kernel(sf: torch.Tensor, expected_mn: int | None = None) -> t
       - `float8_e8m0fnu` on SM90: SM90 dispatch only accepts FP32 SFs, so cast
         UE8M0 → FP32 (exact upcast — UE8M0 is the biased-exponent half of a
         pow-of-2 FP32, so `.float()` rebuilds the original FP32 scale exactly).
-      - `float32`: per-token / per-block SFs from `per_token_cast_to_fp8` or
-        on-disk weights — round to UE8M0 on SM100 (see `_ceil_to_ue8m0`).
+      - `float32`: per-token / per-block SFs — round to UE8M0 on SM100.
       - `int32`: already-packed UE8M0 — pass through.
 
     When `expected_mn` is set and the SF's M-dim is smaller (block-quantized
